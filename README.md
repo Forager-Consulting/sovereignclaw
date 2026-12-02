@@ -97,6 +97,7 @@ Add-ons such as an Argo CD Application of your own can rely on the following. Pi
 | Inference GPU | Index in ConfigMap `ollama/sovereignclaw-gpu` (key `inference-gpu`); `qwen2.5:7b` at 32K uses about 5.2 GiB, leaving about 1.8 GiB on an 8 GB card |
 | Lifecycle | **On demand.** The cluster runs only while `start.ps1` (or another WSL session) holds the distro open. Schedule nothing that assumes the PC is always on. |
 | GitOps | Argo CD in namespace `argocd`; add your own `Application` objects |
+| Priority classes | `sovereignclaw-critical` (100000, OpenClaw) and `sovereignclaw-low` (-1000, Kokoro; never preempts). Under memory pressure the lowest goes first; give your pods one, or none (0) |
 
 ## Security posture
 

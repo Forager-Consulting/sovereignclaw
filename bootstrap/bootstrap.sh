@@ -4,7 +4,7 @@
 set -euo pipefail
 
 REPO_URL='https://github.com/Forager-Consulting/sovereignclaw.git'
-RELEASE='v0.1.3'   # Argo CD tracks this tag, never main; bump it with each release
+RELEASE='v0.1.4'   # Argo CD tracks this tag, never main; bump it with each release
 PERSONA_DIR='/opt/sovereignclaw/persona'
 WORKSPACE='/home/node/.openclaw/workspace'
 
@@ -137,7 +137,19 @@ helm install argocd argo/argo-cd \
     --version 7.4.4 \
     --set server.service.type=ClusterIP \
     --set configs.params."server\.insecure"=false \
-    --wait --timeout 5m
+    --wait --timeout 5m -f - <<'VALUES'
+# Argo CD's memory: a request near each pod's real use (a week on a 24 GB castle), so the scheduler
+# counts it, and a limit for a runaway. Without these all seven pods are BestEffort, the first to go
+# when memory runs short. To change a running castle, put these lines in a file and run
+#   helm upgrade argocd argo/argo-cd -n argocd --version 7.4.4 --reuse-values -f <file>
+controller:     { resources: { requests: { cpu: 100m, memory: 640Mi }, limits: { memory: 1Gi } } }
+repoServer:     { resources: { requests: { cpu: 50m, memory: 256Mi }, limits: { memory: 768Mi } } }
+server:         { resources: { requests: { cpu: 20m, memory: 128Mi }, limits: { memory: 256Mi } } }
+dex:            { resources: { requests: { cpu: 10m, memory: 112Mi }, limits: { memory: 192Mi } } }
+applicationSet: { resources: { requests: { cpu: 10m, memory: 80Mi }, limits: { memory: 128Mi } } }
+notifications:  { resources: { requests: { cpu: 10m, memory: 96Mi }, limits: { memory: 192Mi } } }
+redis:          { resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } } }
+VALUES
 ok 'The steward keeps the castle exactly as the plans decree.'
 
 ARGOCD_PASSWORD=$(dd if=/dev/urandom bs=512 count=1 2>/dev/null | tr -dc 'A-Za-z0-9' | head -c 32)

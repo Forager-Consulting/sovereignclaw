@@ -1,0 +1,29 @@
+# Two priority levels for the castle. When memory runs short, the kubelet evicts first the pods
+# using more than they asked for, lowest priority first.
+#   sovereignclaw-critical  OpenClaw (the agent and its gateway). Evicted last.
+#   (none, 0)               Ollama and anything without a class.
+#   sovereignclaw-low       Kokoro (voice). Evicted first; it never pushes another pod out.
+# Add-ons may use them too (see the README's contract). Created before the Applications that name
+# them (sync wave -1): a pod naming a missing class is refused. A class's value can't change once
+# made.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: sovereignclaw-critical
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+value: 100000
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: "The castle's agent (OpenClaw). Evicted last."
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: sovereignclaw-low
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+value: -1000
+globalDefault: false
+preemptionPolicy: Never
+description: "Pods the castle can lose for a while (Kokoro). Evicted first; never pushes another pod out."

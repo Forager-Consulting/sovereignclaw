@@ -27,6 +27,24 @@ spec:
           # Must sit under app-template: the subchart renders SKILLS_TO_INSTALL.
           skills: []
 
+          # The agent's pod is Guaranteed (request equals limit, CPU too, in every container and
+          # init container), so the kernel spares it, and evicted last (priority-classes.yaml).
+          # A week's peaks: main about 0.6 GB, chromium about 0.13 GB.
+          defaultPodOptions:
+            priorityClassName: sovereignclaw-critical
+          controllers:
+            main:
+              initContainers:
+                init-config:
+                  resources: { requests: { cpu: 250m, memory: 128Mi }, limits: { cpu: 250m, memory: 128Mi } }
+                init-skills:
+                  resources: { requests: { cpu: 250m, memory: 128Mi }, limits: { cpu: 250m, memory: 128Mi } }
+              containers:
+                main:
+                  resources: { requests: { cpu: "2", memory: 1536Mi }, limits: { cpu: "2", memory: 1536Mi } }
+                chromium:
+                  resources: { requests: { cpu: "1", memory: 256Mi }, limits: { cpu: "1", memory: 256Mi } }
+
           configMaps:
             config:
               data:

@@ -30,6 +30,7 @@ spec:
       labels:
         app: kokoro
     spec:
+      priorityClassName: sovereignclaw-low   # evicted first (priority-classes.yaml)
       runtimeClassName: nvidia
       nodeSelector:
         sovereignclaw.ai/gpu-inference: "true"
@@ -50,13 +51,15 @@ spec:
                 configMapKeyRef:
                   name: sovereignclaw-gpu
                   key: inference-gpu
+          # A low-priority pod asks for little, so it is first in line when memory runs short.
+          # It peaked at about 1.9 GB in a week.
           resources:
             requests:
               cpu: 250m
-              memory: 1Gi
+              memory: 512Mi
             limits:
               cpu: "2"
-              memory: 4Gi
+              memory: 2560Mi
           # TCP probes on purpose: while synthesising, Kokoro cannot answer HTTP
           # within a probe timeout, which marked it unready mid-sentence and
           # would have restarted it.
