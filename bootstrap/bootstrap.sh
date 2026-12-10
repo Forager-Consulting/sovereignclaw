@@ -4,7 +4,7 @@
 set -euo pipefail
 
 REPO_URL='https://github.com/Forager-Consulting/sovereignclaw.git'
-RELEASE='v0.1.5'   # Argo CD tracks this tag, never main; bump it with each release
+RELEASE='v0.1.6'   # Argo CD tracks this tag, never main; bump it with each release
 PERSONA_DIR='/opt/sovereignclaw/persona'
 WORKSPACE='/home/node/.openclaw/workspace'
 

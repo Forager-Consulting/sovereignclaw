@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
+import { spawn } from "node:child_process";
 
 const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 const yaml = read("clusters/local/mcp-pass.yaml");
@@ -125,6 +126,20 @@ test("sovereign by default: with no client Secret it idles, says so, and sends n
   assert.equal(r.status, 503);
   assert.match(await r.text(), /no client/);
   server.close();
+});
+
+test("run as the program through a symlink, as from a ConfigMap, it starts and listens", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-pass-cm-"));
+  fs.symlinkSync(file, path.join(dir, "mcp-pass.mjs"));
+  const child = spawn(process.execPath, [path.join(dir, "mcp-pass.mjs")], { env: { MCP_PASS_PORT: "0" }, stdio: ["ignore", "ignore", "pipe"] });
+  let err = "";
+  const said = await new Promise((resolve) => {
+    child.stderr.on("data", (d) => { err += d; if (err.includes("\n")) resolve(err); });
+    child.on("exit", (code) => resolve(`exited ${code}: ${err}`));
+    setTimeout(() => resolve(`silent: ${err}`), 5000);
+  });
+  child.kill();
+  assert.match(said, /^mcp-pass: no client Secret in this castle; idle on 127\.0\.0\.1:\d+/);
 });
 
 test("OpenClaw's pod: mcp-pass sorts after main, takes its Secret optionally, and carries the caller label", () => {

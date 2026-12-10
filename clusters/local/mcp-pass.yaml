@@ -19,8 +19,10 @@ data:
     //   MCP_PASS_UPSTREAM       the MCP server's URL at the gateway (also the pass's audience)
     //   MCP_PASS_token-url, MCP_PASS_client-id, MCP_PASS_client-secret   the client (its Secret's keys)
     //   MCP_PASS_PORT           where it listens on 127.0.0.1 (default 8766)
+    import fs from "node:fs";
     import http from "node:http";
     import { Readable } from "node:stream";
+    import { fileURLToPath } from "node:url";
 
     export class SignInRefused extends Error {}
 
@@ -108,4 +110,6 @@ data:
       return server;
     }
 
-    if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) start();
+    // Run as the program (node /mcp-pass/mcp-pass.mjs): start. A ConfigMap's file is a symlink, so the
+    // paths are compared once resolved; imported (the tests), it waits to be called.
+    if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) start();
