@@ -56,8 +56,8 @@ fi
 
 # --- OpenClaw ---------------------------------------------------------------
 section "OpenClaw"
-[[ "$(kubectl get pods -n openclaw --no-headers 2>/dev/null | awk '{print $2" "$3}' | head -1)" == "2/2 Running" ]] \
-    && pass "OpenClaw pod is 2/2 Running" || fail "OpenClaw pod not ready -> kubectl get pods -n openclaw"
+[[ "$(kubectl get pods -n openclaw --no-headers 2>/dev/null | awk '{print $2" "$3}' | head -1)" == "3/3 Running" ]] \
+    && pass "OpenClaw pod is 3/3 Running (OpenClaw, Chromium, mcp-pass)" || fail "OpenClaw pod not ready -> kubectl get pods -n openclaw"
 kubectl get secret openclaw-gateway-token -n openclaw >/dev/null 2>&1 \
     && pass "gateway token Secret exists" || fail "gateway token Secret missing"
 kubectl exec -n openclaw deploy/openclaw -c main -- grep -q "Sir Clawsalot" /home/node/.openclaw/workspace/IDENTITY.md 2>/dev/null \

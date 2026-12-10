@@ -1,0 +1,111 @@
+# mcp-pass: the script of OpenClaw's mcp-pass container (openclaw.yaml). Optional bridge to a JobClaw
+# castle: Sir Clawsalot reads JobClaw's MCP server through its AI Gateway, signed in with his own
+# OAuth client. Without that client's Secret the container idles and nothing leaves the castle.
+# Tests: test/mcp-pass.test.mjs (node --test test/*.test.mjs).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mcp-pass
+  namespace: openclaw
+data:
+  mcp-pass.mjs: |
+    // mcp-pass: Sir Clawsalot's pass for an MCP server behind an OAuth gateway (optional; off unless its
+    // client Secret exists). It runs beside OpenClaw in its pod and listens on localhost only. OpenClaw
+    // registers the MCP server at this address, with no token of its own; mcp-pass signs in as its
+    // client (OAuth client credentials), adds the pass to each call, and passes the call on, streams
+    // included. The pass lasts minutes: it is reused while it has time left, renewed a minute before it
+    // runs out, and fetched again once if the gateway refuses it. The secret and the pass are never
+    // logged. Settings, from the pod's env:
+    //   MCP_PASS_UPSTREAM       the MCP server's URL at the gateway (also the pass's audience)
+    //   MCP_PASS_token-url, MCP_PASS_client-id, MCP_PASS_client-secret   the client (its Secret's keys)
+    //   MCP_PASS_PORT           where it listens on 127.0.0.1 (default 8766)
+    import http from "node:http";
+    import { Readable } from "node:stream";
+
+    export class SignInRefused extends Error {}
+
+    // The pass: one sign-in at a time, reused until a minute before its end.
+    export function oauthPass({ tokenUrl, clientId, clientSecret, fetch = globalThis.fetch, now = Date.now,
+      sleep = (ms) => new Promise((r) => setTimeout(r, ms)), renewBeforeMs = 60_000, tries = 5, waitMs = 6_000 }) {
+      let pass = null, ends = 0, pending = null;
+      const basic = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`;
+      async function signIn() {
+        for (let attempt = 1; attempt <= tries; attempt++) {
+          let r;
+          try {
+            r = await fetch(tokenUrl, { method: "POST", signal: AbortSignal.timeout(10_000),
+              headers: { "content-type": "application/x-www-form-urlencoded", authorization: basic }, body: "grant_type=client_credentials" });
+          } catch (e) {
+            if (attempt === tries) throw new SignInRefused(`the sign-in server didn't answer ${clientId} after ${tries} tries (${e?.name || "error"})`);
+            await sleep(waitMs);
+            continue;
+          }
+          if (r.status >= 500 && attempt < tries) { await sleep(waitMs); continue; }
+          const body = await r.json().catch(() => ({}));
+          if (r.status !== 200 || !body.access_token) throw new SignInRefused(`the sign-in server refused ${clientId}: ${r.status} ${body.error || ""}`.trim());
+          pass = body.access_token;
+          ends = now() + 1000 * Number(body.expires_in || 300);
+          return pass;
+        }
+      }
+      return {
+        async get() {
+          if (pass !== null && now() < ends - renewBeforeMs) return pass;
+          pending ??= signIn().finally(() => { pending = null; });
+          return pending;
+        },
+        forget() { pass = null; ends = 0; },
+      };
+    }
+
+    // Headers that belong to one hop, never passed on; and OpenClaw's own authorization, replaced.
+    const HOP = new Set(["host", "connection", "keep-alive", "transfer-encoding", "content-length", "authorization", "upgrade", "te", "trailer", "proxy-authorization"]);
+    const BACK_HOP = new Set(["connection", "keep-alive", "transfer-encoding", "content-length", "content-encoding"]);
+
+    // The request handler: every call goes to the upstream (whatever path OpenClaw uses), with the pass.
+    export function passHandler({ upstream, pass, fetch = globalThis.fetch, log = (m) => console.error(m) }) {
+      return async (req, res) => {
+        if (req.url === "/healthz") { res.writeHead(pass ? 200 : 503).end(pass ? "ok\n" : "no client\n"); return; }
+        if (!pass) { res.writeHead(503, { "content-type": "text/plain" }).end("mcp-pass has no client: its Secret is not in this castle\n"); return; }
+        const chunks = [];
+        for await (const c of req) chunks.push(c);
+        const body = chunks.length ? Buffer.concat(chunks) : undefined;
+        const headers = {};
+        for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k)) headers[k] = v;
+        const abort = new AbortController();
+        res.on("close", () => abort.abort());
+        try {
+          let r;
+          for (let attempt = 1; attempt <= 2; attempt++) {
+            r = await fetch(upstream, { method: req.method, headers: { ...headers, authorization: `Bearer ${await pass.get()}` },
+              body: ["GET", "HEAD"].includes(req.method) ? undefined : body, signal: abort.signal });
+            if (r.status !== 401 || attempt === 2) break;
+            await r.body?.cancel();
+            pass.forget();            // it ran out in between: one more try with a new one
+          }
+          const back = {};
+          r.headers.forEach((v, k) => { if (!BACK_HOP.has(k)) back[k] = v; });
+          res.writeHead(r.status, back);
+          if (r.body) Readable.fromWeb(r.body).on("error", () => res.destroy()).pipe(res); else res.end();
+        } catch (e) {
+          if (abort.signal.aborted) return;
+          log(`mcp-pass: ${e instanceof SignInRefused ? e.message : `the gateway didn't answer (${e?.name || "error"})`}`);
+          if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain" });
+          res.end(`mcp-pass: ${e instanceof SignInRefused ? "sign-in refused" : "gateway not reachable"}\n`);
+        }
+      };
+    }
+
+    export function start(env = process.env) {
+      const port = Number(env.MCP_PASS_PORT || 8766);
+      const client = { tokenUrl: env["MCP_PASS_token-url"], clientId: env["MCP_PASS_client-id"], clientSecret: env["MCP_PASS_client-secret"] };
+      const ready = env.MCP_PASS_UPSTREAM && client.tokenUrl && client.clientId && client.clientSecret;
+      const pass = ready ? oauthPass(client) : null;
+      const server = http.createServer(passHandler({ upstream: env.MCP_PASS_UPSTREAM, pass }));
+      server.listen(port, "127.0.0.1", () => console.error(ready
+        ? `mcp-pass: 127.0.0.1:${port} -> ${env.MCP_PASS_UPSTREAM}, as ${client.clientId}`
+        : `mcp-pass: no client Secret in this castle; idle on 127.0.0.1:${port}`));
+      return server;
+    }
+
+    if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) start();

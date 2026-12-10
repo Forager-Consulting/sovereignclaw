@@ -32,6 +32,10 @@ spec:
           # A week's peaks: main about 0.6 GB, chromium about 0.13 GB.
           defaultPodOptions:
             priorityClassName: sovereignclaw-critical
+            # Optional bridge to a JobClaw castle (mcp-pass.yaml): this label lets the pod reach that
+            # castle's AI Gateway and sign-in server. Harmless where there is none.
+            labels:
+              jobclaw/ai-gateway-caller: clawsalot
           controllers:
             main:
               initContainers:
@@ -44,6 +48,38 @@ spec:
                   resources: { requests: { cpu: "2", memory: 1536Mi }, limits: { cpu: "2", memory: 1536Mi } }
                 chromium:
                   resources: { requests: { cpu: "1", memory: 256Mi }, limits: { cpu: "1", memory: 256Mi } }
+                # mcp-pass (mcp-pass.yaml): Sir Clawsalot's pass for an MCP server behind an OAuth
+                # gateway, on 127.0.0.1:8766. Optional: idle unless the castle has its client Secret
+                # (keycloak-clawsalot, made by a JobClaw castle). Named to sort after main, so main
+                # stays containers/1 for ignoreDifferences below.
+                mcp-pass:
+                  image: { repository: node, tag: 22.21.1-alpine3.22 }
+                  command: [node, /mcp-pass/mcp-pass.mjs]
+                  env:
+                    MCP_PASS_PORT: "8766"
+                    MCP_PASS_UPSTREAM: http://agentgateway.platform.svc.cluster.local:3000/jobclaw/mcp
+                  # The client's Secret, if this castle has one: client-id, client-secret, token-url.
+                  envFrom:
+                    - prefix: MCP_PASS_
+                      secretRef: { name: keycloak-clawsalot, optional: true }
+                  securityContext:
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                    runAsNonRoot: true
+                    readOnlyRootFilesystem: true
+                    allowPrivilegeEscalation: false
+                    capabilities: { drop: [ALL] }
+                  resources: { requests: { cpu: 100m, memory: 96Mi }, limits: { cpu: 100m, memory: 96Mi } }
+
+          persistence:
+            mcp-pass:
+              type: configMap
+              name: mcp-pass
+              advancedMounts:
+                main:
+                  mcp-pass:
+                    - path: /mcp-pass
+                      readOnly: true
 
           configMaps:
             config:

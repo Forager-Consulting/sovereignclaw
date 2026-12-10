@@ -67,6 +67,8 @@ wsl -d sovereignclaw -u root -- env KUBECONFIG=/etc/rancher/k3s/k3s.yaml bash bo
 
 It asks for both tokens without showing them. Then DM the bot: he answers with a pairing code, and only people you approve (`openclaw pairing approve slack <code>`) can talk to him. Direct messages only; channels are off. **This is the one place the conversation leaves the PC:** Socket Mode opens only an outbound connection (nothing is exposed), but what you write to him and what he answers pass through Slack.
 
+**Reading a JobClaw castle (optional).** OpenClaw's pod carries a small helper, `mcp-pass` ([`clusters/local/mcp-pass.yaml`](clusters/local/mcp-pass.yaml)), for castles that also run JobClaw: there it signs Sir Clawsalot in with his own OAuth client and passes his calls to JobClaw's MCP server through its AI Gateway, inside the castle. It needs that castle's client Secret (`keycloak-clawsalot`); without it the helper idles on localhost and sends nothing anywhere.
+
 > *Why does the castle close when the window does? WSL stops a distro shortly after its last session ends. Rather than fight that, SovereignClaw embraces it: nothing runs in the background unless you open the gates.*
 
 ## The court
@@ -103,7 +105,7 @@ Add-ons such as an Argo CD Application of your own can rely on the following. Pi
 
 What is true today:
 
-- **Everything is local.** No cloud model, no API keys, no telemetry configured by SovereignClaw. The one opt-in exception is Slack (`castle-slack.sh`): if you add it, Slack messages to and from Sir Clawsalot pass through Slack.
+- **Everything is local.** No cloud model, no API keys, no telemetry configured by SovereignClaw. The one opt-in exception is Slack (`castle-slack.sh`): if you add it, Slack messages to and from Sir Clawsalot pass through Slack. (`mcp-pass` talks only to services inside the castle, and only when a JobClaw castle gave it a client.)
 - **Nothing is exposed to your network.** All services are ClusterIP; the UI is reachable only through `kubectl port-forward` on `localhost`.
 - **Secrets are encrypted at rest** (`k3s --secrets-encryption`), generated at install, and never written to the repo.
 - **No third-party skills are auto-installed** at startup (`skills: []`).
