@@ -145,4 +145,8 @@ spec:
               curl -sf http://ollama.ollama.svc.cluster.local:11434/api/pull \
                 -d '{"name":"qwen2.5:7b"}' \
                 --no-buffer
+              echo "Pulling qwen2.5:14b (~9GB), Clawsalot's model since v0.1.11..."
+              curl -sf http://ollama.ollama.svc.cluster.local:11434/api/pull \
+                -d '{"name":"qwen2.5:14b"}' \
+                --no-buffer
               echo "Pull complete."
