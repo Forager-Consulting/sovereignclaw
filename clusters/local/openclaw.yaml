@@ -43,6 +43,36 @@ spec:
                   resources: { requests: { cpu: 250m, memory: 128Mi }, limits: { cpu: 250m, memory: 128Mi } }
                 init-skills:
                   resources: { requests: { cpu: 250m, memory: 128Mi }, limits: { cpu: 250m, memory: 128Mi } }
+                # OpenClaw 2026.5.22 bug: its runner drops silentReplyPromptMode on the way to the
+                # prompt builder (the runEmbeddedAttemptWithBackend call in dist/pi-embedded-*.js), so
+                # Slack DMs still get the "Silent Replies" section, and the 7b answers Phil with
+                # NO_REPLY. This copies that one file and adds the missing line; main mounts the copy.
+                # If the file has changed it fails, and the pod waits: drop this fix (and its mount
+                # below) when OpenClaw is upgraded.
+                fix-dm-silence:
+                  image: { repository: ghcr.io/openclaw/openclaw, tag: "2026.5.22" }
+                  command:
+                    - node
+                    - -e
+                    - |
+                      const fs = require("fs"), name = "pi-embedded-CsSFzly6.js";
+                      let s = fs.readFileSync("/app/dist/" + name, "utf8");
+                      const call = "const rawAttempt = await runEmbeddedAttemptWithBackend({";
+                      const mode = "sourceReplyDeliveryMode: params.sourceReplyDeliveryMode,";
+                      const i = s.indexOf(call), j = s.indexOf(mode, i);
+                      if (i < 0 || j < 0 || s.indexOf(call, i + 1) >= 0 || s.slice(i, j).includes("silentReplyPromptMode"))
+                        throw new Error(name + " is not the file this fix was written for: remove fix-dm-silence");
+                      s = s.slice(0, j + mode.length) + " silentReplyPromptMode: params.silentReplyPromptMode," + s.slice(j + mode.length);
+                      fs.writeFileSync("/fix/" + name, s);
+                      console.log("fix-dm-silence: " + name + " patched");
+                  securityContext:
+                    runAsUser: 1000
+                    runAsGroup: 1000
+                    runAsNonRoot: true
+                    readOnlyRootFilesystem: true
+                    allowPrivilegeEscalation: false
+                    capabilities: { drop: [ALL] }
+                  resources: { requests: { cpu: 250m, memory: 128Mi }, limits: { cpu: 250m, memory: 128Mi } }
               containers:
                 main:
                   resources: { requests: { cpu: "2", memory: 1536Mi }, limits: { cpu: "2", memory: 1536Mi } }
@@ -79,6 +109,17 @@ spec:
                 main:
                   mcp-pass:
                     - path: /mcp-pass
+                      readOnly: true
+            # fix-dm-silence's patched runner file (see initContainers above).
+            dm-silence-fix:
+              type: emptyDir
+              advancedMounts:
+                main:
+                  fix-dm-silence:
+                    - path: /fix
+                  main:
+                    - path: /app/dist/pi-embedded-CsSFzly6.js
+                      subPath: pi-embedded-CsSFzly6.js
                       readOnly: true
 
           configMaps:
