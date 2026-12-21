@@ -105,7 +105,7 @@ spec:
                       "defaults": {
                         "workspace": "/home/node/.openclaw/workspace",
                         "model": {
-                          "primary": "ollama/qwen2.5:7b"
+                          "primary": "ollama/qwen2.5:14b"
                         },
                         "userTimezone": "UTC",
                         "timeoutSeconds": 600,
