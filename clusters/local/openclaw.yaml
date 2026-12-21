@@ -129,6 +129,7 @@ spec:
                       ]
                     },
                     "session": {
+                      "dmScope": "per-channel-peer",
                       "scope": "per-sender",
                       "store": "/home/node/.openclaw/sessions",
                       "reset": {
