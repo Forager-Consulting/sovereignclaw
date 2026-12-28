@@ -1,0 +1,60 @@
+# The reasoning model's own Ollama (qwen3.8:27b), on card 0: the 27B needs 19 GB, and the castle's other
+# models fill card 1. It shares the model store read-only, so the model is pulled through `ollama`.
+# In-cluster only, at http://ollama-reasoning.ollama.svc.cluster.local:11434.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: ollama-reasoning, namespace: ollama, labels: { app: ollama-reasoning } }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: ollama-reasoning } }
+  template:
+    metadata: { labels: { app: ollama-reasoning } }
+    spec:
+      priorityClassName: sovereignclaw-low
+      automountServiceAccountToken: false
+      runtimeClassName: nvidia
+      nodeSelector: { sovereignclaw.ai/gpu-inference: "true" }
+      containers:
+        - name: ollama
+          # The same version as ollama.yaml: they share the model store, so upgrade both together.
+          image: ollama/ollama:0.40.22@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+          ports: [{ name: http, containerPort: 11434 }]
+          env:
+            - { name: NVIDIA_VISIBLE_DEVICES, value: "all" }
+            - { name: CUDA_DEVICE_ORDER, value: "PCI_BUS_ID" }
+            - { name: CUDA_VISIBLE_DEVICES, value: "0" }
+            - { name: OLLAMA_HOST, value: "0.0.0.0" }
+            - { name: OLLAMA_CONTEXT_LENGTH, value: "32768" }
+            - { name: OLLAMA_FLASH_ATTENTION, value: "1" }
+            - { name: OLLAMA_KV_CACHE_TYPE, value: "q8_0" }
+            - { name: OLLAMA_MAX_LOADED_MODELS, value: "1" }
+            - { name: OLLAMA_NUM_PARALLEL, value: "1" }
+            - { name: OLLAMA_NOPRUNE, value: "1" }
+            # Without these two the engine keeps old prompts in ordinary memory (up to 8 GB) and the pod is
+            # killed at its limit; with them it stayed at about 2.3 GB (12/28).
+            - { name: LLAMA_ARG_CACHE_RAM, value: "0" }
+            - { name: LLAMA_ARG_CTX_CHECKPOINTS, value: "8" }
+          resources: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 6Gi } }
+          readinessProbe: { httpGet: { path: /api/tags, port: 11434 }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /api/tags, port: 11434 }, initialDelaySeconds: 30, periodSeconds: 30, timeoutSeconds: 5 }
+          volumeMounts: [{ name: models, mountPath: /root/.ollama/models, subPath: models, readOnly: true }]
+      volumes: [{ name: models, persistentVolumeClaim: { claimName: ollama-models } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: ollama-reasoning, namespace: ollama }
+spec:
+  selector: { app: ollama-reasoning }
+  ports: [{ name: http, port: 11434 }]
+---
+# Ollama has no sign-in, so the network is its lock: only OpenClaw gets in.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: ollama-reasoning-callers, namespace: ollama }
+spec:
+  podSelector: { matchLabels: { app: ollama-reasoning } }
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: openclaw } }, podSelector: { matchLabels: { app.kubernetes.io/name: openclaw } } }]
+      ports: [{ port: 11434 }]

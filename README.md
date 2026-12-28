@@ -11,7 +11,7 @@ Your machine. Your models. Your rules. Every man is king of his castle.
 ## What you get
 
 - **OpenClaw**, the agent, with a web UI at `http://localhost:18789`, served by **Sir Clawsalot**, your over-the-top and utterly devoted Grand Vizier. He knows who he is; on first run he only asks how *you* wish to be addressed.
-- **Ollama** running `qwen2.5:7b` with a 32K context, pinned to your **non-display GPU** so your desktop stays smooth.
+- **Ollama** running `qwen3.8:27b`, a reasoning model, with a 32K context. It needs a 24 GB card and takes GPU 0, about 20 GB while loaded.
 - **A sandbox you can raze.** Everything lives in one WSL2 distro named `sovereignclaw`. Uninstall removes it entirely; your Windows system is never touched.
 - **GitOps under the hood.** k3s and Argo CD keep the castle exactly as this repo describes it.
 
@@ -76,7 +76,8 @@ It asks for both tokens without showing them. Then DM the bot: he answers with a
 | Who | What | Where |
 |---|---|---|
 | Sir Clawsalot | OpenClaw agent and UI | `openclaw` namespace, port 18789 |
-| The Oracle | Ollama, `qwen2.5:7b` | `ollama` namespace, port 11434 |
+| The Oracle | Ollama, `qwen3.8:27b`, in its own server on GPU 0 | `ollama` namespace, `ollama-reasoning`, port 11434 |
+| The Oracle's elder | Ollama for add-ons, `qwen2.5` | `ollama` namespace, `ollama`, port 11434 |
 | The Herald | Kokoro text-to-speech on CPU; Sir Clawsalot's voice is `bm_george` (RP English) | `kokoro` namespace, port 8880, **sealed: no outbound traffic** |
 | The Steward | Argo CD, which syncs `clusters/local/` from this repo | `argocd` namespace |
 | The Walls | k3s, single node, Secrets encrypted at rest | the `sovereignclaw` WSL2 distro |
