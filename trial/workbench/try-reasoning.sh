@@ -17,6 +17,9 @@ const fs = require("fs"), f = "/home/node/.openclaw/openclaw.json", c = JSON.par
 const on = process.argv[1] === "on";
 // The same provider, pointed at the other Ollama: OpenClaw takes no second provider with the ollama API.
 c.models.providers.ollama.baseUrl = on ? process.argv[2] : "http://ollama.ollama.svc.cluster.local:11434";
+// Named here as a reasoning model: left to find out by itself, OpenClaw has it think in the chat page only.
+if (on) c.models.providers.ollama.models = [{ id: "qwen3.8:27b", name: "qwen3.8:27b", reasoning: true, input: ["text"], contextWindow: 32768, maxTokens: 8192, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }];
+else delete c.models.providers.ollama.models;
 d.model.primary = on ? "ollama/qwen3.8:27b" : "ollama/qwen2.5:14b";
 d.thinkingDefault = on ? "medium" : "off";
 fs.writeFileSync(f, JSON.stringify(c, null, 2));

@@ -26,7 +26,7 @@ export default definePluginEntry({
     });
     api.registerTool((ctx) => ({
       name: "run_python",
-      description: "Your workbench: runs a Python 3 script that you write, and returns what it prints. Use it for real work on a file Their Majesty attached: reading, changing, counting, converting. The attachment is in in/ and anything you save in out/ can be handed back. Installed: PyMuPDF (import pymupdf), openpyxl, python-docx, Pillow. There is no internet. Files stay between runs, variables don't. Print what you need to see, look before you change anything, and check the result before you say it is done.",
+      description: "Your workbench: runs a Python 3 script that you write, and returns what it prints. Use it for real work on a file attached to the chat: reading, changing, counting, converting. The attachment is in in/ and anything you save in out/ can be handed back. Installed: PyMuPDF (import pymupdf), openpyxl, python-docx, Pillow. There is no internet. Files stay between runs, variables don't. Print what you need to see, look before you change anything, and check the result before you say it is done.",
       parameters: { type: "object", properties: {
         code: { type: "string", description: "The whole script." },
         files: { type: "array", items: { type: "string" }, description: "Names of the attachments to put in in/. Leave out for the newest one." },
