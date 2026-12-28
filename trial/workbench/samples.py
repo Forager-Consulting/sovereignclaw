@@ -11,7 +11,7 @@ def make(out, name, font="helv", size=10):
             cx = x
             for i, w in enumerate(text.split(" ")):
                 wide = f.text_length(w, size)
-                if w: truth.append({"s": w, "box": [cx, y - size * .75, cx + wide, y + size * .05], "mark": bool(mark) and (mark[0] is True or i in mark[0])})
+                if w: truth.append({"s": w, "box": [cx, y - size * .75, cx + f.text_length(w.rstrip(".,:") or w, size), y + size * .05], "mark": bool(mark) and (mark[0] is True or i in mark[0])})
                 cx += wide + f.text_length(" ", size)
     d.save(f"{out}/{name}.pdf"); json.dump(truth, open(f"{out}/{name}.json", "w")); R.clear()
 def all_(out):
