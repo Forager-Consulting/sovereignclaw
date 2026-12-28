@@ -34,7 +34,7 @@ const skill = fs.readFileSync(path.join(here, "../../skills/mask-grades/SKILL.md
 const tools = [{ type: "function", function: { name: "run_python", description: "Runs a Python 3 script in your workbench and returns what it prints. PyMuPDF is installed (import pymupdf). There is no internet. Files stay between calls; variables do not. Always print what you need to see.",
   parameters: { type: "object", properties: { code: { type: "string", description: "The whole script." } }, required: ["code"] } } }];
 async function chat(messages) {
-  const r = await fetch(`${url}/api/chat`, { method: "POST", headers: { connection: "close" }, signal: AbortSignal.timeout(900_000), body: JSON.stringify({ model, messages, tools, stream: false, options: { num_ctx: 32768, temperature: 0.2 }, keep_alive: "10m" }) });
+  const r = await fetch(`${url}/api/chat`, { method: "POST", headers: { connection: "close" }, signal: AbortSignal.timeout(300_000), body: JSON.stringify({ model, messages, tools, stream: false, options: { num_ctx: 32768, temperature: 0.2 }, keep_alive: "10m" }) });
   const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.status); return j;
 }
 const results = [];

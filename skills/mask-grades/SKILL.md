@@ -6,9 +6,9 @@ description: Hide the grades in a transcript or report card PDF and hand back a 
 
 Make a copy of the PDF in which nobody can see or recover how well the student did. Leave everything else as it was.
 
-**Hide:** every mark for a course (letters, numbers, percentages, words such as "Excellent", pass or fail), quality or grade points, GPA and other averages, class rank, honours that follow from grades (Dean's List, Honor Roll), and any sentence or phrase that gives a mark away.
+**Hide:** every mark for a course (letters, numbers, percentages, words such as "Excellent", pass or fail), quality or grade points, GPA and other averages, class rank, honours that follow from grades (Dean's List, Honor Roll). In a sentence, hide only the word or number that is the mark: in "earned a B this term", hide the B and leave the rest.
 
-**Leave:** names, dates, schools, course titles and numbers (the C in "Vitamin C" is not a grade), credits, terms, teachers, headings, and the student's year ("Grade 11" is a school year, not a mark). If you are asked to hide or leave something else, do that too.
+**Leave:** labels ("GPA:", "Mark:"), the total a mark is out of ("of 45", "of 212"), the term beside an honour, names, dates, schools, course titles and numbers (the C in "Vitamin C" is not a grade), credits, terms, teachers, headings, and the student's year ("Grade 11" is a school year, not a mark). If you are asked to hide or leave something else, do that too.
 
 **How to work**
 1. Look first. Print the words on every page with their positions, and read them. Work out what this school's columns and codes mean before you decide. Layouts differ: never assume.

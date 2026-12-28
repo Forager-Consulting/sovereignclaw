@@ -55,6 +55,10 @@ spec:
         - { name: OLLAMA_MAX_LOADED_MODELS, value: "1" }
         - { name: OLLAMA_NUM_PARALLEL, value: "1" }
         - { name: OLLAMA_NOPRUNE, value: "1" }
+        # Without these two the engine keeps old prompts in ordinary memory (up to 8 GB) and the pod is
+        # killed at its limit; with them it stayed at about 2.3 GB (12/28).
+        - { name: LLAMA_ARG_CACHE_RAM, value: "0" }
+        - { name: LLAMA_ARG_CTX_CHECKPOINTS, value: "8" }
       resources: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 6Gi } }
       volumeMounts: [{ name: models, mountPath: /root/.ollama/models, subPath: models, readOnly: true }]
   volumes: [{ name: models, persistentVolumeClaim: { claimName: ollama-models } }]
