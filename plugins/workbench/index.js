@@ -22,7 +22,7 @@ export default definePluginEntry({
       name: "open_skill",
       description: `Opens the written instructions for a kind of work. Do this first whenever one fits, then follow them.\n${names.map((n) => `- ${n}: ${skills[n].about}`).join("\n")}`,
       parameters: { type: "object", properties: { name: { type: "string", enum: names } }, required: ["name"], additionalProperties: false },
-      async execute(_id, p) { return reply(skills[p?.name]?.text || `No such skill. There are: ${names.join(", ")}.`); },
+      async execute(_id, p) { return reply(skillsIn(SKILLS)[p?.name]?.text || `No such skill. There are: ${names.join(", ")}.`); },
     });
     api.registerTool((ctx) => ({
       name: "run_python",

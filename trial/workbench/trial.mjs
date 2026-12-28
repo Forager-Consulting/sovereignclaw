@@ -58,7 +58,7 @@ for (let run = 1; run <= Number(arg("runs", 2)); run++) for (const name of NAMES
   } catch (e) { end = `error: ${e.message}`; }
   write(`truth/${name}.json`, kept[name].json);
   const s = lib("score", `${W}/truth`, name, `${W}/out/masked.pdf`); let sc; try { sc = JSON.parse(s.text.split("\n").pop()); } catch { sc = { file: false, why: s.text.slice(-200) }; }
-  const pass = !!sc.file && !sc.still_visible.length && !sc.still_in_text.length;
+  const pass = !!sc.file && !sc.still_visible.length && !sc.still_in_text.length && !sc.stored_in_file.length;
   const row = { model, name, run, pass, clean: pass && !sc.wrongly_hidden.length, end, turns, calls, seconds: Math.round((Date.now() - t0) / 1000), tokensPerSecond: evalNs ? Math.round(tokens / (evalNs / 1e9)) : null, mostContext: prompt, ...sc };
   results.push(row); console.log(JSON.stringify(row));
   const tag = `${model.replace(/\W+/g, "-")}-${name}-${run}`; fs.writeFileSync(path.join(out, `${tag}.json`), JSON.stringify(messages, null, 1));

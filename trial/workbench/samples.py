@@ -1,5 +1,5 @@
 """Made-up transcripts for the trial, with the truth beside each: every word's box, and whether it is a mark."""
-import json, sys, pymupdf
+import json, re, sys, pymupdf
 R = []
 def row(y, *cells): R.append((y, cells))
 def make(out, name, font="helv", size=10):
@@ -48,6 +48,15 @@ def all_(out):
     row(236, (50, "Cumulative GPA (11-point, unweighted): 9.36", [4]))
     row(252, (50, "Class rank is not reported.   Independent project: SRP 400"))
     make(out, "trimester")
+def leftovers(d, raw):
+    """What a masked copy may not hold anywhere in the file, seen or not: text, fonts, fields, notes, attachments, properties, older versions."""
+    found = ["older version"] if raw.count(b"%%EOF") > 1 else []
+    for x in range(1, d.xref_length()):
+        o = d.xref_object(x, compressed=True)
+        for k in ("/Type/Font", "/Annot", "/AcroForm", "/EmbeddedFile", "/Outlines", "/Metadata", "/ActualText", "/StructTreeRoot"):
+            if k in o: found.append(f"{x}:{k}")
+        if d.xref_is_stream(x) and "/Subtype/Image" not in o and re.search(rb"\bT[jJ]\b", d.xref_stream(x) or b""): found.append(f"{x}:text")
+    return found + [k for k, v in (d.metadata or {}).items() if v and k not in ("format", "encryption", "producer", "creationDate", "modDate")]
 def score(out, name, masked):
     truth = json.load(open(f"{out}/{name}.json"))
     try: d = pymupdf.open(masked); p = d[0]
@@ -62,7 +71,7 @@ def score(out, name, masked):
         r = pymupdf.Rect(t["box"]); c = pymupdf.Point((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
         return any(c in b and t["s"].strip(".,:") in w for b, w in left)
     marks = [t for t in truth if t["mark"]]; rest = [t for t in truth if not t["mark"]]
-    return {"file": True, "marks": len(marks), "still_visible": [t["s"] for t in marks if inked(t["box"])], "still_in_text": [t["s"] for t in marks if text(t)],
+    return {"file": True, "stored_in_file": leftovers(d, open(masked, "rb").read()), "marks": len(marks), "still_visible": [t["s"] for t in marks if inked(t["box"])], "still_in_text": [t["s"] for t in marks if text(t)],
             "wrongly_hidden": [t["s"] for t in rest if not inked(t["box"])]}
 if __name__ == "__main__":
     if sys.argv[1] == "make": all_(sys.argv[2])
