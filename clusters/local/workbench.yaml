@@ -1,0 +1,163 @@
+# The workbench: where Sir Clawsalot runs the Python he writes (plugins/workbench). It is general: skills
+# are written instructions (skills/*/SKILL.md), and he writes the code for the file in front of him.
+#
+# What he runs here is untrusted, so the box is sealed: the NetworkPolicy lets nothing out and only
+# OpenClaw in, there is no Kubernetes token, no secret and no disk of the castle's, only a scratch folder.
+# The libraries come from a separate Job, the one thing here with internet, which never sees a paper.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: workbench
+  labels: { app.kubernetes.io/managed-by: argocd }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: workbench-sealed, namespace: workbench }
+spec:
+  podSelector: { matchLabels: { app: workbench } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: openclaw } } }]
+      ports: [{ port: 8080 }]
+  egress: []
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: workbench-libraries, namespace: workbench }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }
+---
+# Runs again only when its name changes: bump the number with the list.
+apiVersion: batch/v1
+kind: Job
+metadata: { name: workbench-libraries-1, namespace: workbench }
+spec:
+  backoffLimit: 6
+  template:
+    metadata: { labels: { app: workbench-libraries } }
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext: { runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: pip
+          image: python:3.13-slim
+          command: [sh, -ec]
+          args:
+            - |
+              rm -rf /lib-py/1.new
+              pip install --no-cache-dir --only-binary :all: --target /lib-py/1.new pymupdf==2.3 openpyxl==3.1.5 python-docx==1.2.0 pillow==12.0.0
+              rm -rf /lib-py/1 && mv /lib-py/1.new /lib-py/1
+          env: [{ name: HOME, value: /tmp }]
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: libraries, mountPath: /lib-py }, { name: tmp, mountPath: /tmp }]
+      volumes:
+        - { name: libraries, persistentVolumeClaim: { claimName: workbench-libraries } }
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: workbench, namespace: workbench, labels: { app: workbench } }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: workbench } }
+  template:
+    metadata: { labels: { app: workbench } }
+    spec:
+      priorityClassName: sovereignclaw-low
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: { runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: python
+          image: python:3.13-slim
+          command: [python3, /server/server.py]
+          env: [{ name: PYTHONPATH, value: /lib-py/1 }, { name: HOME, value: /tmp }, { name: PYTHONDONTWRITEBYTECODE, value: "1" }]
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe:
+            exec: { command: [sh, -c, "test -d /lib-py/1/pymupdf && python3 -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8080/', timeout=3)\""] }
+            periodSeconds: 15
+            timeoutSeconds: 8
+          livenessProbe: { tcpSocket: { port: 8080 }, periodSeconds: 30, failureThreshold: 4 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { cpu: "2", memory: 1Gi } }
+          volumeMounts:
+            - { name: server, mountPath: /server, readOnly: true }
+            - { name: libraries, mountPath: /lib-py, readOnly: true }
+            - { name: work, mountPath: /work }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: server, configMap: { name: workbench-server } }
+        - { name: libraries, persistentVolumeClaim: { claimName: workbench-libraries } }
+        - { name: work, emptyDir: { sizeLimit: 500Mi } }
+        - { name: tmp, emptyDir: { sizeLimit: 200Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: workbench, namespace: workbench }
+spec:
+  selector: { app: workbench }
+  ports: [{ name: http, port: 8080 }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: workbench-server, namespace: workbench }
+data:
+  server.py: |
+    """The workbench: runs the Python that Sir Clawsalot writes, in a pod with no network (workbench.yaml).
+    POST /run  {"session": "...", "code": "...", "files": {"name": "base64"}}  ->  {"output", "ok", "made": {"name": "base64"}}
+    Each session has its own folder: in/ (what was handed over), out/ (what to hand back). An hour idle and it is gone."""
+    import base64, hashlib, json, os, shutil, signal, subprocess, sys, tempfile, threading, time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    ROOT = os.environ.get("WORKBENCH_ROOT", "/work"); LIMIT = int(os.environ.get("WORKBENCH_SECONDS", "120"))
+    MOST_TEXT, MOST_BYTES, IDLE = 12_000, 25_000_000, 3600
+    one = threading.Lock()
+    def safe(name): return os.path.basename(str(name).replace("\\", "/")).lstrip(".")[:120] or "file"
+    def look(d):
+        found = {}
+        for n in sorted(os.listdir(d)):
+            p = os.path.join(d, n)
+            if os.path.isfile(p) and not os.path.islink(p): found[n] = hashlib.sha256(open(p, "rb").read()).hexdigest()
+        return found
+    def run(job):
+        now = time.time()
+        for n in os.listdir(ROOT):
+            p = os.path.join(ROOT, n)
+            if n.startswith("s-") and now - os.stat(p).st_mtime > IDLE: shutil.rmtree(p, ignore_errors=True)
+        home = os.path.join(ROOT, "s-" + hashlib.sha256(str(job.get("session", "")).encode()).hexdigest()[:16]); into, out = os.path.join(home, "in"), os.path.join(home, "out")
+        os.makedirs(into, exist_ok=True); os.makedirs(out, exist_ok=True); os.utime(home)
+        for n, b in (job.get("files") or {}).items():
+            with open(os.path.join(into, safe(n)), "wb") as f: f.write(base64.b64decode(b))
+        before = look(out)
+        with tempfile.TemporaryFile() as log:  # a file, not a pipe: endless printing cannot fill this server's memory
+            p = subprocess.Popen([sys.executable, "-"], stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT, cwd=home, start_new_session=True)
+            late = False
+            try: p.communicate(str(job["code"]).encode(), timeout=LIMIT)
+            except subprocess.TimeoutExpired: late = True
+            try: os.killpg(p.pid, signal.SIGKILL)  # whatever it left running goes too
+            except ProcessLookupError: pass
+            p.wait(); size = log.seek(0, 2); log.seek(0); text = log.read(MOST_TEXT).decode("utf-8", "replace").strip()
+        if size > MOST_TEXT: text += f"\n[cut here: it printed {size} characters; print less]"
+        if late: text += f"\n[stopped after {LIMIT} seconds]"
+        made, total = {}, 0
+        for n, h in look(out).items():
+            if before.get(n) == h: continue
+            total += os.path.getsize(os.path.join(out, n))
+            if total > MOST_BYTES: text += f"\n[{n} was not handed back: too big]"; continue
+            made[n] = base64.b64encode(open(os.path.join(out, n), "rb").read()).decode()
+        return {"ok": p.returncode == 0 and not late, "output": text, "made": made}
+    class Door(BaseHTTPRequestHandler):
+        def answer(self, code, body):
+            b = json.dumps(body).encode(); self.send_response(code); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        def do_GET(self): self.answer(200, {"ready": True})
+        def do_POST(self):
+            n = int(self.headers.get("content-length") or 0)
+            if self.path != "/run" or not 0 < n < 60_000_000: return self.answer(400, {"error": "POST /run with a job"})
+            try:
+                with one: r = run(json.loads(self.rfile.read(n)))
+                self.answer(200, r)
+            except Exception as e: self.answer(500, {"error": f"{type(e).__name__}: {e}"})
+        def log_message(self, *a): pass  # nothing about anyone's papers goes into a log
+    if __name__ == "__main__": ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), Door).serve_forever()

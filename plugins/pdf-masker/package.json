@@ -1,9 +1,0 @@
-{
-  "name": "pdf-masker",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "description": "Sir Clawsalot masks the grades in a PDF you attach, inside the castle.",
-  "dependencies": { "@napi-rs/canvas": "0.1.100", "pdf-lib": "1.17.1", "pdfjs-dist": "5.7.284" },
-  "openclaw": { "extensions": ["./index.js"] }
-}

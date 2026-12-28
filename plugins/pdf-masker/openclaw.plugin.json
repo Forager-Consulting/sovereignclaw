@@ -1,9 +1,0 @@
-{
-  "id": "pdf-masker",
-  "name": "PDF masker",
-  "description": "Masks the grades in a PDF attached to the chat and hands back a masked copy. Runs entirely in the castle.",
-  "contracts": { "tools": ["mask_grades"] },
-  "commandAliases": [{ "name": "mask", "kind": "runtime-slash" }],
-  "activation": { "onStartup": true },
-  "configSchema": { "type": "object", "additionalProperties": false }
-}
