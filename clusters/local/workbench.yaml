@@ -2,7 +2,9 @@
 # are written instructions (skills/*/SKILL.md), and he writes the code for the file in front of him.
 #
 # What he runs here is untrusted, so the box is sealed: the NetworkPolicy lets nothing out and only
-# OpenClaw in, there is no Kubernetes token, no secret and no disk of the castle's, only a scratch folder.
+# OpenClaw in, there is no Kubernetes token and no secret. It has a scratch folder for each chat, and one
+# lasting shelf (keep/), shared by all chats, for papers he is asked to keep. The shelf is on this PC only
+# and has no backup.
 # The libraries come from a separate Job, the one thing here with internet, which never sees a paper.
 apiVersion: v1
 kind: Namespace
@@ -27,6 +29,14 @@ metadata: { name: workbench-libraries, namespace: workbench }
 spec:
   accessModes: [ReadWriteOnce]
   resources: { requests: { storage: 1Gi } }
+---
+# The shelf. Argo CD never deletes it, as nothing else has these papers.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: workbench-shelf, namespace: workbench, annotations: { argocd.argoproj.io/sync-options: "Prune=false,Delete=false" } }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 2Gi } }
 ---
 # Runs again only when its name changes: bump the number with the list.
 apiVersion: batch/v1
@@ -87,11 +97,13 @@ spec:
             - { name: server, mountPath: /server, readOnly: true }
             - { name: libraries, mountPath: /lib-py, readOnly: true }
             - { name: work, mountPath: /work }
+            - { name: shelf, mountPath: /shelf }
             - { name: tmp, mountPath: /tmp }
       volumes:
         - { name: server, configMap: { name: workbench-server } }
         - { name: libraries, persistentVolumeClaim: { claimName: workbench-libraries } }
         - { name: work, emptyDir: { sizeLimit: 500Mi } }
+        - { name: shelf, persistentVolumeClaim: { claimName: workbench-shelf } }
         - { name: tmp, emptyDir: { sizeLimit: 200Mi } }
 ---
 apiVersion: v1
@@ -108,10 +120,12 @@ data:
   server.py: |
     """The workbench: runs the Python that Sir Clawsalot writes, in a pod with no network (workbench.yaml).
     POST /run  {"session": "...", "code": "...", "files": {"name": "base64"}}  ->  {"output", "ok", "made": {"name": "base64"}}
-    Each session has its own folder: in/ (what was handed over), out/ (what to hand back). An hour idle and it is gone."""
+    Each session has its own folder: in/ (what was handed over), out/ (what to hand back). An hour idle and it is gone.
+    keep/ in it is the shelf: the same folder for every session, and it stays. Every version of a paper on it is
+    also put in the shelf's before/, so a bad edit or a deletion can be undone by hand."""
     import base64, hashlib, json, os, shutil, signal, subprocess, sys, tempfile, threading, time
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-    ROOT = os.environ.get("WORKBENCH_ROOT", "/work"); LIMIT = int(os.environ.get("WORKBENCH_SECONDS", "120"))
+    ROOT = os.environ.get("WORKBENCH_ROOT", "/work"); SHELF = os.environ.get("WORKBENCH_SHELF", "/shelf"); LIMIT = int(os.environ.get("WORKBENCH_SECONDS", "120"))
     MOST_TEXT, MOST_BYTES, IDLE = 12_000, 25_000_000, 3600
     one = threading.Lock()
     def safe(name): return os.path.basename(str(name).replace("\\", "/")).lstrip(".")[:120] or "file"
@@ -130,6 +144,8 @@ data:
         r = subprocess.run([sys.executable, "-c", AFRESH], input=b, capture_output=True, timeout=60)
         if r.returncode or not r.stdout.startswith(b"%PDF-"): raise ValueError("this PDF could not be written afresh")
         return r.stdout
+    def shelf(d):
+        return {os.path.relpath(p, d): (s.st_mtime_ns, s.st_size) for r, _, fs in os.walk(d) for f in fs for p in [os.path.join(r, f)] if not os.path.islink(p) for s in [os.stat(p)]}
     def run(job):
         now = time.time()
         for n in os.listdir(ROOT):
@@ -137,6 +153,9 @@ data:
             if n.startswith("s-") and now - os.stat(p).st_mtime > IDLE: shutil.rmtree(p, ignore_errors=True)
         home = os.path.join(ROOT, "s-" + hashlib.sha256(str(job.get("session", "")).encode()).hexdigest()[:16]); into, out = os.path.join(home, "in"), os.path.join(home, "out")
         os.makedirs(into, exist_ok=True); os.makedirs(out, exist_ok=True); os.utime(home)
+        now_dir, old_dir = os.path.join(SHELF, "now"), os.path.join(SHELF, "before")
+        os.makedirs(now_dir, exist_ok=True); os.makedirs(old_dir, exist_ok=True); kept = shelf(now_dir)
+        if not os.path.lexists(os.path.join(home, "keep")): os.symlink(now_dir, os.path.join(home, "keep"))
         for n, b in (job.get("files") or {}).items():
             with open(os.path.join(into, safe(n)), "wb") as f: f.write(base64.b64decode(b))
         before = look(out)
@@ -150,6 +169,9 @@ data:
             p.wait(); size = log.seek(0, 2); log.seek(0); text = log.read(MOST_TEXT).decode("utf-8", "replace").strip()
         if size > MOST_TEXT: text += f"\n[cut here: it printed {size} characters; print less]"
         if late: text += f"\n[stopped after {LIMIT} seconds]"
+        for n, s in shelf(now_dir).items():
+            if kept.get(n) != s:
+                to = os.path.join(old_dir, time.strftime("%Y-%m-%d_%H%M%S"), n); os.makedirs(os.path.dirname(to), exist_ok=True); shutil.copyfile(os.path.join(now_dir, n), to)
         made, total = {}, 0
         for n, h in look(out).items():
             if before.get(n) == h: continue

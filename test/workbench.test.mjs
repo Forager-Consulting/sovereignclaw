@@ -11,9 +11,9 @@ const yaml = fs.readFileSync(path.join(repo, "clusters/local/workbench.yaml"), "
 let server;
 before(async () => { // the server exactly as its ConfigMap carries it
   fs.writeFileSync(path.join(tmp, "server.py"), yaml.slice(yaml.indexOf("  server.py: |\n") + 15).replace(/^ {4}/gm, ""));
-  fs.mkdirSync(path.join(tmp, "work")); fs.mkdirSync(path.join(media, "inbound"), { recursive: true });
+  fs.mkdirSync(path.join(tmp, "work")); fs.mkdirSync(path.join(tmp, "shelf")); fs.mkdirSync(path.join(media, "inbound"), { recursive: true });
   for (const [n, t] of [[`old${id}.txt`, 1000], [`list${id}.txt`, 2000]]) { const f = path.join(media, "inbound", n); fs.writeFileSync(f, n.slice(0, 4)); fs.utimesSync(f, t, t); }
-  server = spawn("python3", [path.join(tmp, "server.py")], { env: { ...process.env, WORKBENCH_ROOT: path.join(tmp, "work"), WORKBENCH_SECONDS: "3", PORT: String(PORT) }, stdio: "inherit" });
+  server = spawn("python3", [path.join(tmp, "server.py")], { env: { ...process.env, WORKBENCH_ROOT: path.join(tmp, "work"), WORKBENCH_SHELF: path.join(tmp, "shelf"), WORKBENCH_SECONDS: "3", PORT: String(PORT) }, stdio: "inherit" });
   for (let i = 0; i < 50; i++) { try { await fetch(url); return; } catch { await new Promise((r) => setTimeout(r, 100)); } }
 });
 after(() => { server.kill(); fs.rmSync(tmp, { recursive: true, force: true }); });
@@ -25,6 +25,16 @@ test("the newest attachment is in in/, and what is saved in out/ comes back to h
   assert.doesNotMatch(await go("import os; print(os.listdir('out'))"), /MEDIA:/, "an unchanged file is not handed over twice");
 });
 test("each session has its own bench", async () => assert.match(await go("import os; print(os.listdir('out'))", { session: "b" }), /\[\]/));
+test("the shelf is shared by every session, and outlives a session's folder", async () => {
+  await go("open('keep/ledger.txt','w').write('one')", { session: "c" });
+  const mine = fs.readdirSync(path.join(tmp, "work")).map((n) => path.join(tmp, "work", n)); for (const d of mine) fs.utimesSync(d, 1000, 1000);
+  assert.match(await go("import os; print(open('keep/ledger.txt').read(), os.listdir('out'))", { session: "d" }), /one \[\]/);
+  assert.equal(fs.readdirSync(path.join(tmp, "work")).length, 1, "the idle folders are gone");
+  assert.equal(fs.readFileSync(path.join(tmp, "shelf/now/ledger.txt"), "utf8"), "one", "clearing them leaves the shelf alone");
+  await new Promise((r) => setTimeout(r, 1100)); await go("open('keep/ledger.txt','w').write('spoiled')"); await go("import os; os.remove('keep/ledger.txt')");
+  const old = path.join(tmp, "shelf/before");
+  assert.deepEqual(fs.readdirSync(old).sort().map((d) => fs.readFileSync(path.join(old, d, "ledger.txt"), "utf8")), ["one", "spoiled"], "every version is still there");
+});
 test("a named attachment, by either name; a wrong one is refused", async () => {
   assert.match(await go("print(open('in/old.txt').read())", { files: ["old.txt"] }), /old/);
   assert.equal(attached(path.join(media, "inbound"), [`old${id}.txt`]).got[0].name, "old.txt");
