@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; };
 const here = path.dirname(fileURLToPath(import.meta.url)), out = arg("out", "results"), local = arg("local"), pod = arg("pod"), model = arg("model"), url = arg("ollama");
-const MAX_TURNS = 14, NAMES = (arg("only") || "school,college,diploma,narrative").split(",");
+const MAX_TURNS = 14, NAMES = (arg("only") || "school,college,diploma,narrative,trimester").split(",");
 fs.mkdirSync(out, { recursive: true });
 const W = local ? path.resolve(local) : "/work";
 function sh(args, input, seconds = 60) {

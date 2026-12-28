@@ -38,6 +38,16 @@ def all_(out):
     row(116, (50, "Art (Ms. Diaz): took part in 3 shows. Mark: Outstanding.", [9]))
     row(134, (50, "Music: moved from Vitamin B choir to the main choir in Room 12."))
     make(out, "narrative")
+    # Trimesters on an 11-point scale (11 is an A), with pass/no-pass, no-credit and honours by term.
+    row(50, (50, "Granite River Academy   Academic Record")); row(66, (50, "Student: Robin Sample"), (300, "Entered: Prep, Sept 2023"))
+    row(92, (50, "2024-2025 Lower"), (290, "Fall"), (350, "Winter"), (420, "Spring"), (490, "Credits"))
+    for i, (c, *g) in enumerate([("ENG 210 Lower English", "B+", "A-", "A-"), ("MAT 320 Precalculus", "09", "10", "11"), ("PHY 211 Physics 1", "P", "08", "10"), ("HIS 214 World History", "A", "NC", "B"), ("PED 110 Swimming", "P", "P", "P")]):
+        row(110 + 16 * i, (50, c), *[(x, m, True) for x, m in zip((294, 354, 424), g)], (496, "3"))
+    row(196, (50, "Term GPA"), (294, "9.33", True), (354, "9.00", True), (424, "9.75", True))
+    row(212, (50, "Honors"), (290, "High", True), (350, "High", True), (420, "High", True))
+    row(236, (50, "Cumulative GPA (11-point, unweighted): 9.36", [4]))
+    row(252, (50, "Class rank is not reported.   Independent project: SRP 400"))
+    make(out, "trimester")
 def score(out, name, masked):
     truth = json.load(open(f"{out}/{name}.json"))
     try: d = pymupdf.open(masked); p = d[0]
