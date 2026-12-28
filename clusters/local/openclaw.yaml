@@ -146,12 +146,12 @@ spec:
                       "defaults": {
                         "workspace": "/home/node/.openclaw/workspace",
                         "model": {
-                          "primary": "ollama/qwen2.5:14b"
+                          "primary": "ollama/qwen3.8:27b"
                         },
                         "userTimezone": "UTC",
                         "timeoutSeconds": 600,
                         "maxConcurrent": 1,
-                        "thinkingDefault": "off",
+                        "thinkingDefault": "medium",
                         "compaction": {
                           "reserveTokensFloor": 0,
                           "reserveTokens": 4096,
@@ -217,8 +217,19 @@ spec:
                       "providers": {
                         "ollama": {
                           "apiKey": "OLLAMA_API_KEY",
-                          "baseUrl": "http://ollama.ollama.svc.cluster.local:11434",
-                          "api": "ollama"
+                          "baseUrl": "http://ollama-reasoning.ollama.svc.cluster.local:11434",
+                          "api": "ollama",
+                          "models": [
+                            {
+                              "id": "qwen3.8:27b",
+                              "name": "qwen3.8:27b",
+                              "reasoning": true,
+                              "input": ["text"],
+                              "contextWindow": 32768,
+                              "maxTokens": 8192,
+                              "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
+                            }
+                          ]
                         }
                       }
                     }
