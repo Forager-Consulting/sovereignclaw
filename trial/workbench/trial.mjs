@@ -14,7 +14,7 @@ const W = local ? path.resolve(local) : "/work";
 function sh(args, input, seconds = 60) {
   const [ns, name] = (pod || "/").split("/");
   const r = local ? spawnSync(args[0], args.slice(1), { input, timeout: seconds * 1000, cwd: W, encoding: "utf8", maxBuffer: 1e7 })
-    : spawnSync("kubectl", ["exec", "-i", "-n", ns, name, "--", "timeout", String(seconds), ...args], { input, timeout: (seconds + 15) * 1000, encoding: "utf8", maxBuffer: 1e7 });
+    : spawnSync("kubectl", ["exec", "-i", "-n", ns, name, "-c", "python", "--", "timeout", String(seconds), ...args], { input, timeout: (seconds + 15) * 1000, encoding: "utf8", maxBuffer: 1e7 });
   return { text: `${r.stdout || ""}${r.stderr || ""}`.trim(), code: r.status };
 }
 if (!local) { // no run unless the box is truly sealed
