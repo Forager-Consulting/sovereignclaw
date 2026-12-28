@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -35,6 +35,19 @@ test("a mistake, an endless script and endless printing are reported, and the be
   assert.match(await go("while True: pass"), /IT FAILED[\s\S]*stopped after 3 seconds/);
   const r = await go("print('x'*500000)"); assert.ok(r.length < 13000); assert.match(r, /cut here/);
   assert.match(await go("print('still here')"), /still here/);
+});
+test("a PDF is written afresh on its way out, so what was redacted isn't left inside; one that can't be is kept back", async () => {
+  const r = await go(`import pymupdf
+d = pymupdf.open(); d.new_page().insert_text((50, 60), "SECRETMARK"); d = pymupdf.open("pdf", d.tobytes())
+p = d[0]; [p.add_redact_annot(q, fill=(0, 0, 0)) for q in p.search_for("SECRETMARK")]; p.apply_redactions(); d.save("out/m.pdf")
+open("out/broken.pdf", "w").write("%PDF-1.7 nothing here")
+has = lambda f: any(b"SECRETMARK" in (o := d.xref_stream(x) or b"") or b"SECRETMARK".hex().encode() in o.lower() for d in [pymupdf.open(f)] for x in range(1, d.xref_length()))
+print("before", has("out/m.pdf"))`);
+  assert.match(r, /before True/, "the test's own file must leak, or it proves nothing");
+  assert.match(r, /broken\.pdf was not handed back/); assert.equal(r.match(/^MEDIA:/gm).length, 1);
+  const f = /^MEDIA:(\S+)$/m.exec(r)[1];
+  const left = execFileSync("python3", ["-c", "import sys,pymupdf\nd=pymupdf.open(sys.argv[1])\nprint(any(b'SECRETMARK' in (o:=d.xref_stream(x) or b'') or b'SECRETMARK'.hex().encode() in o.lower() for x in range(1,d.xref_length())), len(d))", f]).toString().trim();
+  assert.equal(left, "False 1");
 });
 test("a bench that doesn't answer is said plainly", async () => assert.match(await go("print(1)", { url: "http://127.0.0.1:1" }), /^NOT RUN: the workbench didn't answer/));
 test("skills are found with their descriptions", () => { const s = skillsIn(path.join(repo, "skills")); assert.match(s["mask-grades"].about, /transcript/); assert.match(s["mask-grades"].text, /^# Mask/); });

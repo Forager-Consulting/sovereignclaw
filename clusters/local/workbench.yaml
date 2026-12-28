@@ -121,6 +121,15 @@ data:
             p = os.path.join(d, n)
             if os.path.isfile(p) and not os.path.islink(p): found[n] = hashlib.sha256(open(p, "rb").read()).hexdigest()
         return found
+    # An edited PDF keeps what was taken out of it, unseen, until it is written afresh. So every PDF that
+    # leaves is: only what its pages still use goes along. In a process of its own, as the file is untrusted.
+    AFRESH = "import sys,pymupdf; sys.stdout.buffer.write(pymupdf.open('pdf',sys.stdin.buffer.read()).tobytes(garbage=4,deflate=True,clean=True))"
+    def leaving(p):
+        b = open(p, "rb").read()
+        if b"%PDF-" not in b[:1024] and not p.lower().endswith(".pdf"): return b
+        r = subprocess.run([sys.executable, "-c", AFRESH], input=b, capture_output=True, timeout=60)
+        if r.returncode or not r.stdout.startswith(b"%PDF-"): raise ValueError("this PDF could not be written afresh")
+        return r.stdout
     def run(job):
         now = time.time()
         for n in os.listdir(ROOT):
@@ -146,7 +155,8 @@ data:
             if before.get(n) == h: continue
             total += os.path.getsize(os.path.join(out, n))
             if total > MOST_BYTES: text += f"\n[{n} was not handed back: too big]"; continue
-            made[n] = base64.b64encode(open(os.path.join(out, n), "rb").read()).decode()
+            try: made[n] = base64.b64encode(leaving(os.path.join(out, n))).decode()
+            except Exception: text += f"\n[{n} was not handed back: it could not be written afresh, so old contents could be left inside it. Make it again as a new file.]"
         return {"ok": p.returncode == 0 and not late, "output": text, "made": made}
     class Door(BaseHTTPRequestHandler):
         def answer(self, code, body):
