@@ -4,10 +4,18 @@
 # Restarts only OpenClaw's container, not its pod: OpenClaw picks up a changed model live, but then has no
 # provider for it ("No API provider registered"). Needs clusters/local/ollama-reasoning.yaml running.
 #
-# usage (inside the distro): bash trial/workbench/try-reasoning.sh on|off
+# usage (inside the distro): bash trial/workbench/try-reasoning.sh on|off|keep
+#   keep: "on", only if he isn't on it already and JobClaw has no mission running. For a timer after JobClaw's
+#   nightly OpenClaw restart (03:30), which would otherwise leave him on the usual model.
 set -euo pipefail
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
-[ "${1:-}" = on ] || [ "${1:-}" = off ] || { echo 'usage: try-reasoning.sh on|off' >&2; exit 2; }
+case "${1:-}" in on|off|keep) ;; *) echo 'usage: try-reasoning.sh on|off|keep' >&2; exit 2 ;; esac
+if [ "$1" = keep ]; then
+  kubectl exec -n openclaw deploy/openclaw -c main -- grep -q '"primary": "ollama/qwen3.8:27b"' /home/node/.openclaw/openclaw.json </dev/null && { echo 'Already on the reasoning model.'; exit 0; }
+  BUSY="$(kubectl exec -n jobclaw deploy/postgres -- psql -U nate -d jobclaw -Atc "select count(*) from missions where status = 'RUNNING'" </dev/null)"
+  [ "$BUSY" = 0 ] || { echo "JobClaw has $BUSY missions running (or didn't answer); not restarting him now." >&2; exit 1; }
+  set -- on
+fi
 if [ "$1" = on ]; then
   kubectl rollout status deployment/ollama-reasoning -n ollama --timeout=180s </dev/null | tail -1
   kubectl exec -n ollama deploy/ollama-reasoning -- ollama list </dev/null | grep -q '^qwen3.8:27b' || { echo 'qwen3.8:27b is not in the model store' >&2; exit 1; }

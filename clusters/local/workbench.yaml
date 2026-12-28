@@ -3,8 +3,8 @@
 #
 # What he runs here is untrusted, so the box is sealed: the NetworkPolicy lets nothing out and only
 # OpenClaw in, there is no Kubernetes token and no secret. It has a scratch folder for each chat, and one
-# lasting shelf (keep/), shared by all chats, for papers he is asked to keep. The shelf is on this PC only
-# and has no backup.
+# lasting folder (keep/), shared by all chats, for papers he is asked to keep. It is on this PC only;
+# castle-shelf-backup.sh copies it to E: every night.
 # The libraries come from a separate Job, the one thing here with internet, which never sees a paper.
 apiVersion: v1
 kind: Namespace
