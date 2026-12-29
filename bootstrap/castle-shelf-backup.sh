@@ -14,6 +14,12 @@ DEST="${BACKUP_DIR:-/mnt/e/Backups/sovereignclaw}"; KEEP=14
 [ -d "$DEST" ] || { echo "No backup folder $DEST: make it by hand first (on another PC, E: may be someone's own disk)." >&2; exit 1; }
 F="$DEST/shelf-$(date -u +%Y-%m-%d-%H-%M-%S).tgz"
 rm -f "$DEST"/shelf-*.tgz.part
+# A backup missed while the PC was off runs as soon as it starts, before the workbench is up: wait, up to 15 minutes.
+for try in $(seq "${TRIES:=45}"); do
+  kubectl exec -n workbench deploy/workbench -- true </dev/null 2>/dev/null && break
+  [ "$try" -lt "$TRIES" ] || { echo 'The workbench did not come up: no backup made.' >&2; exit 1; }
+  sleep "${WAIT:-20}"
+done
 kubectl exec -n workbench deploy/workbench -- tar -C /shelf --exclude=./lost+found -czf - . > "$F.part" </dev/null
 LIST="$(tar -tzf "$F.part")"  # reading it to the end is the check; a cut-off file stops here
 FILES="$(grep -vc '/$' <<<"$LIST" || true)"
