@@ -15,7 +15,8 @@ DEST="${BACKUP_DIR:-/mnt/e/Backups/sovereignclaw}"; KEEP=14
 F="$DEST/shelf-$(date -u +%Y-%m-%d-%H-%M-%S).tgz"
 rm -f "$DEST"/shelf-*.tgz.part
 # A backup missed while the PC was off runs as soon as it starts, before the workbench is up: wait, up to 15 minutes.
-for try in $(seq "${TRIES:=45}"); do
+TRIES="${TRIES:-45}"
+for try in $(seq "$TRIES"); do
   kubectl exec -n workbench deploy/workbench -- true </dev/null 2>/dev/null && break
   [ "$try" -lt "$TRIES" ] || { echo 'The workbench did not come up: no backup made.' >&2; exit 1; }
   sleep "${WAIT:-20}"
