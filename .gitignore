@@ -10,3 +10,6 @@ kubeconfig
 .idea/
 .DS_Store
 Thumbs.db
+
+# Installed in the castle, not kept here
+node_modules/

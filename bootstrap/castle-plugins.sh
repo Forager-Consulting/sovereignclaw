@@ -8,9 +8,11 @@
 # into the live config, not the Helm values: the config merge replaces arrays on every
 # restart, which would wipe the add-ons' entries.)
 #
+# document-extract is OpenClaw's own reader for attached PDFs: without it the model gets no text.
+#
 # Run at install by bootstrap.sh; safe to re-run. Takes effect after a gateway restart.
 set -euo pipefail
-CASTLE_PLUGINS='["browser","canvas","device-pair","file-transfer","memory-core","openai","phone-control","talk-voice"]'
+CASTLE_PLUGINS='["browser","canvas","device-pair","document-extract","file-transfer","memory-core","openai","phone-control","talk-voice"]'
 
 kubectl exec -n openclaw deploy/openclaw -c main -- node -e '
 const fs = require("fs"), f = "/home/node/.openclaw/openclaw.json";

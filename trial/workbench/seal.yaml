@@ -1,0 +1,6 @@
+# Applied once the workbench is Ready: from then on nothing goes in or out over the network. trial.mjs
+# checks this itself and refuses to run otherwise. (kubectl exec does not use the pod's network.)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: sealed, namespace: workbench-trial }
+spec: { podSelector: {}, policyTypes: [Ingress, Egress] }

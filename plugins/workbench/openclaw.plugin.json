@@ -1,0 +1,8 @@
+{
+  "id": "workbench",
+  "name": "Workbench",
+  "description": "Written skills, and a sealed place in the castle to run the Python Sir Clawsalot writes for a file you attach.",
+  "contracts": { "tools": ["open_skill", "run_python"] },
+  "activation": { "onStartup": true },
+  "configSchema": { "type": "object", "additionalProperties": false }
+}

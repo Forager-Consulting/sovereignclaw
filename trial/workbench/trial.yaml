@@ -1,0 +1,64 @@
+# The trial of a reasoning model with a workbench (trial.mjs). Temporary: `kubectl delete -f trial.yaml`
+# removes all of it, and nothing else in the castle uses it.
+#   workbench: a box where the model's own code runs. seal.yaml cuts its network once the libraries are in.
+#   ollama-trial: a third Ollama, on card 0 (the monitor's), so the castle's two on card 1 are not touched.
+apiVersion: v1
+kind: Namespace
+metadata: { name: workbench-trial }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: workbench, namespace: workbench-trial, labels: { app: workbench } }
+spec:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  securityContext: { runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+  initContainers:
+    - name: libraries
+      image: python:3.13-slim
+      command: [pip, install, --no-cache-dir, --only-binary, ":all:", --target, /lib-py, "pymupdf==2.3"]
+      env: [{ name: HOME, value: /tmp }]
+      volumeMounts: [{ name: lib, mountPath: /lib-py }, { name: tmp, mountPath: /tmp }]
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+  containers:
+    - name: python
+      image: python:3.13-slim
+      command: [sleep, infinity]
+      workingDir: /work
+      env: [{ name: PYTHONPATH, value: /lib-py }, { name: HOME, value: /tmp }]
+      volumeMounts: [{ name: lib, mountPath: /lib-py, readOnly: true }, { name: work, mountPath: /work }, { name: tmp, mountPath: /tmp }]
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+      resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { cpu: "2", memory: 1Gi } }
+  volumes:
+    - { name: lib, emptyDir: { sizeLimit: 500Mi } }
+    - { name: work, emptyDir: { sizeLimit: 200Mi } }
+    - { name: tmp, emptyDir: { sizeLimit: 200Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: ollama-trial, namespace: ollama, labels: { app: ollama-trial } }
+spec:
+  priorityClassName: sovereignclaw-low
+  runtimeClassName: nvidia
+  nodeSelector: { sovereignclaw.ai/gpu-inference: "true" }
+  containers:
+    - name: ollama
+      image: ollama/ollama:0.40.22@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+      env:
+        - { name: NVIDIA_VISIBLE_DEVICES, value: "all" }
+        - { name: CUDA_DEVICE_ORDER, value: "PCI_BUS_ID" }
+        - { name: CUDA_VISIBLE_DEVICES, value: "0" }
+        - { name: OLLAMA_HOST, value: "0.0.0.0" }
+        - { name: OLLAMA_CONTEXT_LENGTH, value: "32768" }
+        - { name: OLLAMA_FLASH_ATTENTION, value: "1" }
+        - { name: OLLAMA_KV_CACHE_TYPE, value: "q8_0" }
+        - { name: OLLAMA_MAX_LOADED_MODELS, value: "1" }
+        - { name: OLLAMA_NUM_PARALLEL, value: "1" }
+        - { name: OLLAMA_NOPRUNE, value: "1" }
+        # Without these two the engine keeps old prompts in ordinary memory (up to 8 GB) and the pod is
+        # killed at its limit; with them it stayed at about 2.3 GB (12/28).
+        - { name: LLAMA_ARG_CACHE_RAM, value: "0" }
+        - { name: LLAMA_ARG_CTX_CHECKPOINTS, value: "8" }
+      resources: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 6Gi } }
+      volumeMounts: [{ name: models, mountPath: /root/.ollama/models, subPath: models, readOnly: true }]
+  volumes: [{ name: models, persistentVolumeClaim: { claimName: ollama-models } }]
